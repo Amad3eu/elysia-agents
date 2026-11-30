@@ -1,0 +1,30 @@
+{
+  "name": "elysia-agents",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API de agentes de IA com Bun, Elysia e Drizzle ORM: tool calling, aprovação humana e trilha de auditoria em PostgreSQL",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/db/migrate.ts",
+    "db:seed": "bun src/db/seed.ts"
+  },
+  "dependencies": {
+    "@elysiajs/openapi": "^1.4.17",
+    "drizzle-orm": "^0.45.4",
+    "elysia": "^1.4.32",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@elysiajs/eden": "^1.4.9",
+    "@types/bun": "^1.4.5",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2"
+  }
+}

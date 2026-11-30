@@ -1,0 +1,75 @@
+# Elysia Agents
+
+API de agente de IA feita com Bun, Elysia e Drizzle ORM. O agente cuida da lista de tarefas de cada usuário por tool calling, pede aprovação humana antes de apagar qualquer coisa e grava cada passo no PostgreSQL.
+
+## Como funciona
+
+1. `POST /runs` recebe o pedido em texto. O runner chama o modelo com as ferramentas disponíveis.
+2. Quando o modelo pede uma ferramenta, o runner confere os argumentos com Zod, executa e devolve o resultado ao modelo. Argumento inválido, ferramenta desconhecida e JSON malformado voltam para o modelo como erro, e ele pode corrigir o pedido.
+3. O ciclo termina na resposta final ou no teto de chamadas ao modelo (8 por padrão), que segura um modelo em loop.
+4. `delete_task` pausa a execução em `awaiting_approval`. `POST /runs/:id/approval` aprova ou recusa; na recusa, o modelo recebe a negativa e responde ao usuário.
+
+Cada chamada ao modelo e cada ferramenta executada vira uma linha em `agent_steps`, com argumentos, resultado, erro, latência e tokens.
+
+## Decisões
+
+- **O dono dos dados vem da chave, nunca do modelo.** A chave da API resolve o usuário, e toda consulta das ferramentas filtra por ele. Um id de tarefa de outra pessoa cai no mesmo "task not found" de um id que não existe.
+- **A conversa fica salva no banco.** É o que permite pausar para aprovação e retomar depois, mesmo que o processo reinicie no meio. Por isso o loop é próprio, sem framework de agentes: o estado inteiro é uma linha em `agent_runs`.
+- **A aprovação é atômica.** O status só muda de `awaiting_approval` para `running` num `UPDATE ... WHERE status = 'awaiting_approval'`. Duas respostas ao mesmo tempo executam a ferramenta uma vez, e a segunda recebe 409.
+- **A aprovação vale para uma chamada só.** Alguns provedores repetem ids de chamada entre turnos; um `delete_task` novo com o mesmo id volta a pedir aprovação.
+- **Erro de regra volta para o modelo; erro inesperado para a execução.** "Tarefa não encontrada" é resultado da ferramenta. Banco fora do ar marca a execução como `failed` e sobe o erro.
+- **O schema da ferramenta é um só.** O JSON Schema que o modelo lê sai do mesmo schema Zod que valida a resposta dele.
+- **A execução roda dentro da requisição.** Basta para este volume; com execuções longas, o caminho é uma fila e uma resposta 202 com o id.
+
+## Stack
+
+- **Bun:** runtime, cliente SQL nativo (`Bun.SQL`) e `bun test`
+- **Elysia:** rotas com validação, autenticação por `resolve` e documentação OpenAPI em `/openapi`
+- **Drizzle ORM e drizzle-kit:** schema em TypeScript e migrations SQL versionadas
+- **PostgreSQL**, com `jsonb` para a conversa e a trilha de auditoria
+- **Zod** nos schemas das ferramentas, **Eden** como cliente tipado nos testes e **PGlite** como Postgres em memória nos testes
+
+O provedor de LLM é qualquer endpoint compatível com chat completions da OpenAI (OpenAI, OpenRouter, Ollama), chamado com `fetch`, sem SDK.
+
+## Rotas
+
+| Método | Rota | O que faz |
+| --- | --- | --- |
+| GET | `/health` | Verificação de saúde, sem chave |
+| GET | `/tasks` | Tarefas do usuário da chave |
+| POST | `/runs` | Executa o agente com `{ "input": "..." }` |
+| GET | `/runs/:id` | Execução com passos, uso de tokens e aprovação pendente |
+| POST | `/runs/:id/approval` | `{ "approved": true }` ou `false` |
+
+Todas, menos `/health`, pedem `Authorization: Bearer <chave>`.
+
+## Rodar localmente
+
+```bash
+bun install
+docker compose up -d
+cp .env.example .env      # ajuste LLM_BASE_URL, LLM_MODEL e LLM_API_KEY
+bun run db:migrate
+bun run db:seed           # mostra a chave da API uma vez só
+bun run dev
+```
+
+```bash
+curl -s localhost:3000/runs \
+  -H "authorization: Bearer $CHAVE" \
+  -H 'content-type: application/json' \
+  -d '{"input":"Crie uma tarefa para pagar o boleto até sexta"}'
+```
+
+## Testes
+
+```bash
+bun test
+bun run typecheck
+```
+
+Os testes rodam num Postgres em memória (PGlite) com as mesmas migrations da produção, então erro de SQL, de enum e de constraint aparece no teste. O modelo é um provedor de roteiro: sem rede, sem chave e com resultado repetível. A CI roda os testes, o typecheck e confere se a migration gerada bate com o schema.
+
+## Licença
+
+MIT

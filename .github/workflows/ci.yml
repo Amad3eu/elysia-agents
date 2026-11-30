@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      # A migration gerada tem de bater com o schema: se alguém mudar o schema e esquecer
+      # o db:generate, o diff aparece aqui.
+      - run: bun run db:generate && git diff --exit-code drizzle/
+      - run: bun test
