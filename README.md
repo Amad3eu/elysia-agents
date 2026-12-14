@@ -1,6 +1,10 @@
 # Elysia Agents
 
+[![CI](https://github.com/Amad3eu/elysia-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/Amad3eu/elysia-agents/actions/workflows/ci.yml)
+
 API de agente de IA feita com Bun, Elysia e Drizzle ORM. O agente cuida da lista de tarefas de cada usuário por tool calling, pede aprovação humana antes de apagar qualquer coisa e grava cada passo no PostgreSQL.
+
+![As 5 travas do agente: o dono vem da chave, pausa antes de apagar, aprovação atômica, um sim vale uma vez e tudo fica no banco](docs/travas.gif)
 
 ## Como funciona
 
@@ -10,6 +14,34 @@ API de agente de IA feita com Bun, Elysia e Drizzle ORM. O agente cuida da lista
 4. `delete_task` pausa a execução em `awaiting_approval`. `POST /runs/:id/approval` aprova ou recusa; na recusa, o modelo recebe a negativa e responde ao usuário.
 
 Cada chamada ao modelo e cada ferramenta executada vira uma linha em `agent_steps`, com argumentos, resultado, erro, latência e tokens.
+
+### A pausa para aprovação
+
+```mermaid
+sequenceDiagram
+    actor U as Usuário
+    participant API as Elysia
+    participant R as Runner
+    participant M as Modelo
+    participant DB as PostgreSQL
+    U->>API: POST /runs "apague a tarefa antiga"
+    API->>R: startRun(usuário da chave)
+    R->>M: conversa + ferramentas
+    M-->>R: delete_task(task_id)
+    R->>DB: status = awaiting_approval
+    R-->>U: 200, execução pausada
+    Note over U,DB: pode levar horas: a conversa está no banco
+    U->>API: POST /runs/:id/approval { approved: true }
+    API->>DB: UPDATE ... WHERE status = 'awaiting_approval'
+    alt primeira resposta
+        R->>DB: apaga a tarefa do usuário
+        R->>M: resultado da ferramenta
+        M-->>R: resposta final
+        R-->>U: completed
+    else resposta repetida
+        API-->>U: 409
+    end
+```
 
 ## Decisões
 
