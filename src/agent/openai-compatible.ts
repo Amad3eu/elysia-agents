@@ -44,6 +44,7 @@ export function openAiCompatible(config: {
           id: call.id,
           name: call.function.name,
           arguments: call.function.arguments ?? '',
+          ...(call.extra_content === undefined ? {} : { extra: call.extra_content }),
         })),
         usage: {
           inputTokens: body.usage?.prompt_tokens ?? 0,
@@ -54,7 +55,12 @@ export function openAiCompatible(config: {
   }
 }
 
-type WireToolCall = { id: string; type: 'function'; function: { name: string; arguments?: string } }
+type WireToolCall = {
+  id: string
+  type: 'function'
+  function: { name: string; arguments?: string }
+  extra_content?: unknown
+}
 
 type WireResponse = {
   choices?: Array<{ message?: { content?: string | null; tool_calls?: WireToolCall[] } }>
@@ -76,6 +82,7 @@ function toWireMessage(message: ChatMessage) {
                   id: call.id,
                   type: 'function',
                   function: { name: call.name, arguments: call.arguments },
+                  ...(call.extra === undefined ? {} : { extra_content: call.extra }),
                 }),
               ),
             }

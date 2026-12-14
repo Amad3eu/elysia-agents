@@ -6,6 +6,9 @@ export type ToolCall = {
   name: string
   // Texto cru, como o modelo mandou: pode nem ser JSON válido, e quem confere é a ferramenta.
   arguments: string
+  // Dado opaco do provedor que precisa voltar no turno seguinte. O Gemini manda aqui a
+  // thought_signature e recusa com 400 a conversa que chega sem ela.
+  extra?: unknown
 }
 
 export type ChatMessage =

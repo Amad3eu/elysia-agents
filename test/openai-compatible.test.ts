@@ -76,3 +76,43 @@ test('tools publish a JSON Schema the model can read', () => {
   })
   expect(createTask?.parameters).not.toHaveProperty('$schema')
 })
+
+test("gives the provider's extra data back on the next turn (Gemini's thought_signature)", async () => {
+  const bodies: unknown[] = []
+  const extra = { google: { thought_signature: 'sig-123' } }
+  const provider = openAiCompatible({
+    baseUrl: 'https://llm.test/v1',
+    model: 'gemini',
+    fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                { id: 'c1', type: 'function', function: { name: 'list_tasks', arguments: '{}' }, extra_content: extra },
+              ],
+            },
+          },
+        ],
+      })
+    },
+  })
+
+  const first = await provider.complete({ messages: [{ role: 'user', content: 'Hi' }], tools: [] })
+  expect(first.toolCalls).toEqual([{ id: 'c1', name: 'list_tasks', arguments: '{}', extra }])
+
+  await provider.complete({
+    messages: [
+      { role: 'user', content: 'Hi' },
+      { role: 'assistant', content: null, toolCalls: first.toolCalls },
+      { role: 'tool', toolCallId: 'c1', content: '[]' },
+    ],
+    tools: [],
+  })
+  const sentBack = (bodies[1] as { messages: Array<{ tool_calls?: unknown[] }> }).messages[1]?.tool_calls
+  expect(sentBack).toEqual([
+    { id: 'c1', type: 'function', function: { name: 'list_tasks', arguments: '{}' }, extra_content: extra },
+  ])
+})
