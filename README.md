@@ -6,6 +6,10 @@ API de agente de IA feita com Bun, Elysia e Drizzle ORM. O agente cuida da lista
 
 ![As 5 travas do agente: o dono vem da chave, pausa antes de apagar, aprovação atômica, um sim vale uma vez e tudo fica no banco](docs/travas.gif)
 
+Execução real com o Gemini (`gemini-3.5-flash-lite`) em 14/12/2026. O agente criou duas tarefas, transformou "até sexta" em 2026-12-18 e parou antes de apagar. Só apagou depois do sim, e o mesmo sim mandado de novo recebeu 409. Latências e ids são os da execução.
+
+![Execução real com o Gemini: cria duas tarefas, para antes de apagar, apaga depois do sim e responde 409 ao segundo sim](docs/demo-real.gif)
+
 ## Como funciona
 
 1. `POST /runs` recebe o pedido em texto. O runner chama o modelo com as ferramentas disponíveis.
